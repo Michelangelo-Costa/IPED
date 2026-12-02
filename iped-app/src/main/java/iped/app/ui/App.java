@@ -67,6 +67,7 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
+import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTree;
@@ -680,7 +681,11 @@ public class App extends JFrame implements WindowListener, IMultiSearchResultPro
         categoriesPanel = new JScrollPane(categoryTree);
         aiFiltersPanel = new JPanel(new BorderLayout(0, 8));
         aiFiltersPanel.add(aigcdPanel, BorderLayout.NORTH);
-        aiFiltersPanel.add(new JScrollPane(aiFiltersTree), BorderLayout.CENTER);
+        JSplitPane aiFiltersSplitPane = new JSplitPane(JSplitPane.VERTICAL_SPLIT, new JScrollPane(aiFiltersTree),
+                aigcdPanel.getDescription());
+        aiFiltersSplitPane.setResizeWeight(0.4);
+        aiFiltersSplitPane.setOneTouchExpandable(true);
+        aiFiltersPanel.add(aiFiltersSplitPane, BorderLayout.CENTER);
         bookmarksPanel = new JScrollPane(bookmarksTree);
 
         recursiveTreeList = new JCheckBox(Messages.getString("App.RecursiveListing")); //$NON-NLS-1$

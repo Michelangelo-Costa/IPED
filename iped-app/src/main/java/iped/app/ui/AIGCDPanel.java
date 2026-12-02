@@ -24,77 +24,66 @@ import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.text.NumberFormat;
+import java.util.Set;
 
 import javax.swing.BorderFactory;
+import javax.swing.JComponent;
+import javax.swing.JEditorPane;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 
 import org.apache.lucene.document.Document;
-import org.apache.lucene.index.IndexableField;
 
+import iped.app.ui.AIGCDAnalysis.Level;
+import iped.app.ui.AIGCDAnalysis.Limitation;
+import iped.utils.LocalizedFormat;
+import iped.utils.SimpleHTMLEncoder;
+
+/**
+ * Shows the result of the AI-generated content detection of the selected item:
+ * this panel has the level and the score, and the component returned by
+ * {@link #getDescription()} describes how to interpret them.
+ */
 public class AIGCDPanel extends JPanel {
 
     private static final long serialVersionUID = 1L;
 
-    private static final String SCORE_IMAGE_FIELD = "aigcd:score:image"; //$NON-NLS-1$
+    private static final String PARAGRAPH = "<p style='margin-top: 0; margin-bottom: 5'>"; //$NON-NLS-1$
 
-    /**
-     * Lower bounds of the High and Medium levels. They must match the score ranges
-     * of the "AIGCD - Image Score" filters in AIFiltersConfig.json, so the level
-     * shown in this panel is always the one of the filter that lists the item.
-     */
-    private static final float HIGH_THRESHOLD = 0.70f;
-    private static final float MEDIUM_THRESHOLD = 0.40f;
-
-    private static final float NO_SCORE = -1f;
-
-    private enum Level {
-        NA("AIGCDPanel.NA", Color.LIGHT_GRAY, Color.GRAY), //$NON-NLS-1$
-        LOW("AIGCDPanel.Low", new Color(60, 160, 60), new Color(40, 120, 40)), //$NON-NLS-1$
-        MEDIUM("AIGCDPanel.Medium", new Color(220, 140, 0), new Color(180, 100, 0)), //$NON-NLS-1$
-        HIGH("AIGCDPanel.High", new Color(200, 50, 50), new Color(200, 50, 50)); //$NON-NLS-1$
-
-        private final String messageKey;
-        private final Color color;
-        private final Color textColor;
-
-        Level(String messageKey, Color color, Color textColor) {
-            this.messageKey = messageKey;
-            this.color = color;
-            this.textColor = textColor;
-        }
-
-        static Level of(float score) {
-            if (Float.isNaN(score) || score < 0) {
-                return NA;
-            }
-            if (score >= HIGH_THRESHOLD) {
-                return HIGH;
-            }
-            if (score >= MEDIUM_THRESHOLD) {
-                return MEDIUM;
-            }
-            return LOW;
-        }
-    }
+    /** Some look and feels paint the background of text components even if they are not opaque. */
+    private static final Color TRANSPARENT = new Color(0, 0, 0, 0);
 
     private JLabel overallLabel;
     private JPanel overallBadge;
     private JProgressBar imageBar;
     private JLabel imageScore;
+    private JEditorPane descriptionText;
+    private JScrollPane description;
 
     public AIGCDPanel() {
         setLayout(new BorderLayout(8, 8));
-        setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        setBorder(BorderFactory.createEmptyBorder(12, 12, 0, 12));
 
         add(buildHeader(), BorderLayout.NORTH);
         add(buildScores(), BorderLayout.CENTER);
-        add(buildFooter(), BorderLayout.SOUTH);
+        add(buildNote(), BorderLayout.SOUTH);
+        description = buildDescription();
 
-        showEmpty();
+        display(AIGCDAnalysis.empty());
+    }
+
+    /**
+     * @return the descriptive analysis of the selected item. It is a separate
+     *         component because it needs more room than this panel has.
+     */
+    public JComponent getDescription() {
+        return description;
     }
 
     private JPanel buildHeader() {
@@ -136,94 +125,181 @@ public class AIGCDPanel extends JPanel {
         sc.insets = new Insets(4, 0, 4, 6);
         sc.gridx = 2;
 
-        imageBar   = makeBar();
-        imageScore = makeScoreLabel();
+        imageBar = new JProgressBar(0, 100);
+        imageBar.setStringPainted(false);
+        imageBar.setPreferredSize(new Dimension(200, 18));
+        imageScore = new JLabel();
+        imageScore.setFont(imageScore.getFont().deriveFont(Font.BOLD, 11f));
+        imageScore.setPreferredSize(new Dimension(55, 18));
 
         lc.gridy = bc.gridy = sc.gridy = 0;
-        panel.add(new JLabel(Messages.getString("AIGCDPanel.Image") + ":"), lc); //$NON-NLS-1$
+        panel.add(new JLabel(Messages.getString("AIGCDPanel.Image") + ":"), lc); //$NON-NLS-1$ //$NON-NLS-2$
         panel.add(imageBar, bc);
         panel.add(imageScore, sc);
 
         return panel;
     }
 
-    private JPanel buildFooter() {
-        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        JLabel note = new JLabel("<html><i>" + Messages.getString("AIGCDPanel.Footer") + "</i></html>"); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+    /** The note wraps its text, since it must be entirely visible in a narrow panel. */
+    private JTextArea buildNote() {
+        JTextArea note = new JTextArea(Messages.getString("AIGCDPanel.Footer"), 2, 0); //$NON-NLS-1$
+        note.setLineWrap(true);
+        note.setWrapStyleWord(true);
+        note.setEditable(false);
+        note.setFocusable(false);
+        note.setOpaque(false);
+        note.setBackground(TRANSPARENT);
+        note.setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 8));
         note.setForeground(Color.GRAY);
-        note.setFont(note.getFont().deriveFont(10f));
-        panel.add(note);
-        return panel;
+        note.setFont(new JLabel().getFont().deriveFont(Font.ITALIC, 10f));
+        return note;
     }
 
-    private JProgressBar makeBar() {
-        JProgressBar bar = new JProgressBar(0, 100);
-        bar.setStringPainted(false);
-        bar.setPreferredSize(new Dimension(200, 18));
-        return bar;
-    }
+    private JScrollPane buildDescription() {
+        descriptionText = new JEditorPane("text/html", ""); //$NON-NLS-1$ //$NON-NLS-2$
+        descriptionText.setEditable(false);
+        descriptionText.setOpaque(false);
+        // uses the font and the color of the current UI theme
+        descriptionText.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, Boolean.TRUE);
+        descriptionText.setFont(new JLabel().getFont());
 
-    private JLabel makeScoreLabel() {
-        JLabel l = new JLabel(Messages.getString("AIGCDPanel.NA")); //$NON-NLS-1$
-        l.setFont(l.getFont().deriveFont(Font.BOLD, 11f));
-        l.setPreferredSize(new Dimension(55, 18));
-        return l;
+        JScrollPane scroll = new JScrollPane(descriptionText, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.getViewport().setOpaque(false);
+        scroll.setBorder(BorderFactory.createTitledBorder(Messages.getString("AIGCDPanel.Analysis"))); //$NON-NLS-1$
+        scroll.setMinimumSize(new Dimension(0, 60));
+        return scroll;
     }
 
     public void loadDoc(Document doc) {
-        if (doc == null) {
-            SwingUtilities.invokeLater(this::showEmpty);
+        AIGCDAnalysis analysis = doc == null ? AIGCDAnalysis.empty() : AIGCDAnalysis.of(doc);
+        SwingUtilities.invokeLater(() -> display(analysis));
+    }
+
+    private void display(AIGCDAnalysis analysis) {
+        Level level = analysis.getLevel();
+        String levelName = getLevelName(level);
+        Color color = getColor(level);
+
+        overallLabel.setText(levelName);
+        overallBadge.setBackground(color);
+        imageBar.setForeground(color);
+        imageBar.setValue(analysis.getPercent());
+        imageScore.setForeground(color.darker());
+        imageScore.setText(level == Level.NA ? levelName : analysis.getPercent() + "%"); //$NON-NLS-1$
+
+        descriptionText.setText(describe(analysis));
+        descriptionText.setCaretPosition(0);
+    }
+
+    private static String getLevelName(Level level) {
+        switch (level) {
+            case HIGH:
+                return Messages.getString("AIGCDPanel.High"); //$NON-NLS-1$
+            case MEDIUM:
+                return Messages.getString("AIGCDPanel.Medium"); //$NON-NLS-1$
+            case LOW:
+                return Messages.getString("AIGCDPanel.Low"); //$NON-NLS-1$
+            default:
+                return Messages.getString("AIGCDPanel.NA"); //$NON-NLS-1$
+        }
+    }
+
+    private static Color getColor(Level level) {
+        switch (level) {
+            case HIGH:
+                return new Color(200, 50, 50);
+            case MEDIUM:
+                return new Color(220, 140, 0);
+            case LOW:
+                return new Color(60, 160, 60);
+            default:
+                return Color.GRAY;
+        }
+    }
+
+    static String describe(AIGCDAnalysis analysis) {
+        Level level = analysis.getLevel();
+        StringBuilder sb = new StringBuilder("<html><body>"); //$NON-NLS-1$
+        if (level == Level.NA) {
+            sb.append(getText("AIGCDPanel.Interpretation.NA")); //$NON-NLS-1$
+        } else {
+            addSection(sb, "AIGCDPanel.Result", getLevelName(level) + " (" + analysis.getPercent() + "%)"); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+            addSection(sb, "AIGCDPanel.Interpretation", getInterpretation(level)); //$NON-NLS-1$
+            addLimitations(sb, analysis);
+            addSection(sb, "AIGCDPanel.NextStep", Messages.getString("AIGCDPanel.NextStep.Text")); //$NON-NLS-1$ //$NON-NLS-2$
+            addDetector(sb, analysis);
+        }
+        return sb.append("</body></html>").toString(); //$NON-NLS-1$
+    }
+
+    private static String getInterpretation(Level level) {
+        switch (level) {
+            case HIGH:
+                return Messages.getString("AIGCDPanel.Interpretation.High"); //$NON-NLS-1$
+            case MEDIUM:
+                return Messages.getString("AIGCDPanel.Interpretation.Medium"); //$NON-NLS-1$
+            default:
+                return Messages.getString("AIGCDPanel.Interpretation.Low"); //$NON-NLS-1$
+        }
+    }
+
+    private static void addLimitations(StringBuilder sb, AIGCDAnalysis analysis) {
+        Set<Limitation> limitations = analysis.getLimitations();
+        if (limitations.isEmpty()) {
+            // cases of previous versions do not have the data needed to tell that there are no limitations
+            if (analysis.detector != null) {
+                addSection(sb, "AIGCDPanel.Limitations", Messages.getString("AIGCDPanel.Limitation.None")); //$NON-NLS-1$ //$NON-NLS-2$
+            }
             return;
         }
-        float imgScore = parseScore(doc, SCORE_IMAGE_FIELD);
-        SwingUtilities.invokeLater(() -> applyScore(imgScore));
-    }
-
-    private float parseScore(Document doc, String field) {
-        String val = doc.get(field);
-        if (val != null && !val.isEmpty()) {
-            try {
-                return Float.parseFloat(val);
-            } catch (NumberFormatException e) {
-                return NO_SCORE;
-            }
+        sb.append(PARAGRAPH).append("<b>").append(getText("AIGCDPanel.Limitations")).append(":</b>"); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+        for (Limitation limitation : limitations) {
+            sb.append("<br>&bull; ").append(SimpleHTMLEncoder.htmlEncode(getMessage(limitation, analysis))); //$NON-NLS-1$
         }
-        IndexableField indexableField = doc.getField(field);
-        if (indexableField == null || indexableField.numericValue() == null) {
-            return NO_SCORE;
-        }
-        return indexableField.numericValue().floatValue();
+        sb.append("</p>"); //$NON-NLS-1$
     }
 
-    /**
-     * Truncates (instead of rounding) the score to a percentage, so the displayed
-     * value never crosses a level boundary: a 0.6951 score is shown as 69% (Medium).
-     */
-    private int toPercent(float score) {
-        return Math.max(0, Math.min(100, (int) (score * 100)));
-    }
-
-    private void applyScore(float score) {
-        Level level = Level.of(score);
-        setBar(imageBar, imageScore, score, level);
-        overallLabel.setText(Messages.getString(level.messageKey));
-        overallBadge.setBackground(level.color);
-    }
-
-    private void setBar(JProgressBar bar, JLabel label, float score, Level level) {
-        bar.setForeground(level.color);
-        label.setForeground(level.textColor);
-        if (level == Level.NA) {
-            bar.setValue(0);
-            label.setText(Messages.getString(level.messageKey));
-        } else {
-            int percent = toPercent(score);
-            bar.setValue(percent);
-            label.setText(percent + "%"); //$NON-NLS-1$
+    private static String getMessage(Limitation limitation, AIGCDAnalysis analysis) {
+        switch (limitation) {
+            case SMALL_IMAGE:
+                NumberFormat format = LocalizedFormat.getDecimalInstance("0.0"); //$NON-NLS-1$
+                return Messages.getString("AIGCDPanel.Limitation.SmallImage", format.format(analysis.scale)); //$NON-NLS-1$
+            case PARTIAL_AREA:
+                return Messages.getString("AIGCDPanel.Limitation.PartialArea", getAreaPercent(analysis)); //$NON-NLS-1$
+            case JPEG:
+                return Messages.getString("AIGCDPanel.Limitation.Jpeg"); //$NON-NLS-1$
+            default:
+                return Messages.getString("AIGCDPanel.Limitation.Camera", analysis.camera); //$NON-NLS-1$
         }
     }
 
-    private void showEmpty() {
-        applyScore(NO_SCORE);
+    private static String getAreaPercent(AIGCDAnalysis analysis) {
+        return String.valueOf(Math.round(analysis.analyzedArea * 100));
+    }
+
+    private static void addDetector(StringBuilder sb, AIGCDAnalysis analysis) {
+        if (analysis.detector == null) {
+            addSection(sb, "AIGCDPanel.Detector", Messages.getString("AIGCDPanel.Detector.NotRecorded")); //$NON-NLS-1$ //$NON-NLS-2$
+            return;
+        }
+        addSection(sb, "AIGCDPanel.Detector", analysis.detector + ", " + analysis.runtime); //$NON-NLS-1$ //$NON-NLS-2$
+        if (!Float.isNaN(analysis.analyzedArea)) {
+            addSection(sb, "AIGCDPanel.AnalyzedArea", getAreaPercent(analysis) + "%"); //$NON-NLS-1$ //$NON-NLS-2$
+        }
+        if (analysis.modelSha256 != null) {
+            // long words are not wrapped by the HTML view, so the hash is split in lines
+            sb.append(PARAGRAPH).append("<b>").append(getText("AIGCDPanel.ModelSha256")).append(":</b><br>") //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+                    .append(analysis.modelSha256.replaceAll("(.{32})(?=.)", "$1<br>")).append("</p>"); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+        }
+    }
+
+    private static void addSection(StringBuilder sb, String titleKey, String text) {
+        sb.append(PARAGRAPH).append("<b>").append(getText(titleKey)).append(":</b> ") //$NON-NLS-1$ //$NON-NLS-2$
+                .append(SimpleHTMLEncoder.htmlEncode(text)).append("</p>"); //$NON-NLS-1$
+    }
+
+    private static String getText(String key) {
+        return SimpleHTMLEncoder.htmlEncode(Messages.getString(key));
     }
 }
