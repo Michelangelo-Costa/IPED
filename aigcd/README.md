@@ -28,7 +28,7 @@ e nos filtros.
 |---|---|---|
 | Alto (HIGH) | ≥ 0,70 | Provável imagem gerada por IA |
 | Médio (MEDIUM) | 0,40 a 0,70 | Inconclusivo |
-| Baixo (LOW) | < 0,40 | Provável imagem real |
+| Baixo (LOW) | < 0,40 | O detector não encontrou os traços que conhece |
 
 O score é um **indicador de triagem**. A decisão final é sempre do perito, e um resultado
 Baixo **não** prova que a imagem é real (veja os resultados da avaliação).
@@ -75,8 +75,8 @@ O código do módulo fica fora desta pasta, junto com o restante do IPED:
 
 | Caminho | Conteúdo |
 |---|---|
-| `iped-aigcd-plugin/` | Módulo Maven com o `AIGCDTask` (inferência ONNX) |
-| `iped-app/src/main/java/iped/app/ui/AIGCDPanel.java` | Painel da aba IA |
+| `iped-aigcd-plugin/` | Módulo Maven com o `AIGCDTask` (inferência ONNX) e o `ImagePreprocessor` (preparo da imagem), com testes automáticos |
+| `iped-app/src/main/java/iped/app/ui/` | `AIGCDPanel.java` (painel e análise descritiva da aba IA) e `AIGCDAnalysis.java` (regras de faixas e limitações) |
 | `iped-app/resources/config/` | Habilitação (`IPEDConfig.txt`), registro da tarefa (`TaskInstaller.xml`) e filtros (`AIFiltersConfig.json`) |
 
 ## Principais resultados
@@ -86,15 +86,18 @@ Avaliação em um caso com 3.219 imagens rotuladas, processado no próprio IPED
 
 | Conjunto | ROC-AUC | IA detectadas (Alto) | Reais marcadas como Alto |
 |---|---|---|---|
-| GenImage, formato original | 0,990 | 92,9% | 2,6% |
-| GenImage, recomprimido em JPEG (qualidade 85) | 0,871 | 43,6% | 2,9% |
-| CIFAKE (32×32 px) | 0,585 | 29,0% | 18,0% |
+| GenImage, formato original | 0,997 | 97,3% | 1,9% |
+| GenImage, recomprimido em JPEG (qualidade 85) | 0,905 | 53,7% | 2,4% |
+| CIFAKE (32×32 px) | 0,586 | 31,0% | 18,0% |
 
-- Desempenho: cerca de 71 ms por imagem (CPU Intel Core i5-12400F), sem nenhuma falha em
+- Desempenho: cerca de 99 ms por imagem (CPU Intel Core i5-12400F), sem nenhuma falha em
   3.219 imagens de formatos e tamanhos variados.
-- Limitações: a detecção cai muito após recompressão JPEG, em imagens pequenas e em
-  geradores recentes. Como o modelo é um arquivo ONNX substituível, ele pode ser trocado sem
-  alterar o código.
+- Limitações: a detecção cai bastante após recompressão JPEG e fica próxima do acaso em
+  imagens de 32×32 px; em uma amostra pequena, 3 de 4 fotos reais de celular receberam Alto.
+  Como o modelo é um arquivo ONNX substituível, ele pode ser trocado sem alterar o código.
+- As versões até novembro de 2026 preparavam a imagem de forma diferente da usada pelo autor do
+  modelo e detectavam menos. O defeito, a correção e o antes e depois estão em
+  [docs/DOCUMENTACAO_TECNICA.md](docs/DOCUMENTACAO_TECNICA.md#22-correção-do-preparo-da-imagem).
 
 ## Licenças
 

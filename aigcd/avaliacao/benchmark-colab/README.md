@@ -8,6 +8,10 @@ do Hugging Face, fora do IPED, em três conjuntos de imagens de dificuldade cres
 | `AIGCD_Benchmark_Parte1_Detectores.ipynb` | Notebook pronto para o Colab |
 | `build_parte1.py` | Gera o notebook (`py build_parte1.py`, requer `nbformat`) |
 
+> **Preparo da imagem:** o notebook reduz a imagem com o Pillow (bicúbico com suavização, próximo
+> do bilinear com suavização do autor do modelo), e não com o código do plugin. Por isso, os resultados desta comparação não foram afetados pelo
+> defeito corrigido no plugin em dezembro de 2026.
+
 ## O que é avaliado
 
 **Modelos:** ConvNeXt V2 (modelo do plugin, ONNX) e os detectores do Hugging Face

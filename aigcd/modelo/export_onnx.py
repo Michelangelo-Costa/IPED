@@ -4,8 +4,8 @@ modelo xRayon/convnext-ai-images-detector (ConvNeXt V2 Base treinado com timm,
 licença MIT, autor Toufik Abbadi).
 
 O ONNX gerado tem entrada "pixel_values" [batch, 3, 256, 256] (imagem já
-pré-processada: lado menor 288 px bicúbico, recorte central 256 px e
-normalização ImageNet) e saída "logits" [batch, 2], com o índice 1 = "gerada
+pré-processada: lado menor 288 px bilinear com suavização, recorte central
+256 px e normalização ImageNet) e saída "logits" [batch, 2], com o índice 1 = "gerada
 por IA". É exatamente o formato consumido pelo AIGCDTask.
 
 Requisitos:

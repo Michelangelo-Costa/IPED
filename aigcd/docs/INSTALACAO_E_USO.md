@@ -125,7 +125,7 @@ Para confirmar que o AIGCD rodou, procure no log do processamento
 (`target\release\iped-4.4.0-SNAPSHOT\log\IPED-<data>.log`):
 
 ```
-[iped.aigcd.AIGCDTask]  Model loaded from ...\models\convnext-ai-detector\model.onnx
+[iped.aigcd.AIGCDTask]  Model loaded from ...\model.onnx: ConvNeXt V2 Base (xRayon), SHA-256 d9b32082..., ONNX Runtime 1.17.0
 ...
 AIGCDTask      <segundos>   <percentual>
 ```
@@ -148,7 +148,12 @@ C:\casos\caso-teste\IPED-SearchApp.exe
 3. **Filtros** (árvore abaixo do painel): em **AIGCD - Score de Imagem**, clique em **Alto**,
    **Médio** ou **Baixo** para listar só as imagens daquela faixa. A soma das três faixas é
    igual ao total de imagens com score.
-4. Use a aba **Galeria** para ver em miniaturas as imagens filtradas.
+4. **Análise descritiva** (abaixo da árvore): interpreta o score da imagem selecionada, lista as
+   limitações que se aplicam a ela e identifica o detector. O texto pode ser selecionado e
+   copiado. Arraste a divisória para aumentar o espaço.
+5. Use a aba **Galeria** para ver em miniaturas as imagens filtradas.
+
+A coluna **Score** da tabela **não** é do AIGCD: é a relevância do item na busca do IPED.
 
 ### Idioma da interface
 
@@ -211,6 +216,7 @@ Essas funções são do IPED, não do AIGCD, e vêm desabilitadas. Elas aparecem
 |---|---|---|
 | Log mostra `convnext-ai-detector model not found` | Modelo ausente ou no caminho errado | Refaça a seção 4 e confira o SHA-256 |
 | Painel mostra **N/D** em todas as imagens | Caso processado sem o AIGCD (flag desligada ou modelo ausente) | Corrija e processe o caso novamente |
+| Análise descritiva mostra **Detector: não registrado** | Caso processado antes da correção do preparo da imagem; os scores são menos precisos | Processe o caso novamente com a versão atual |
 | Filtro **Alto** vazio, mas o painel mostra scores altos | Caso aberto com uma versão anterior a esta correção | Processe o caso com a versão atual |
 | `mvn` usa Java diferente de 11 | `JAVA_HOME` apontando para outro JDK | Ajuste `JAVA_HOME` (seção 1) |
 | Modelo sumiu depois de compilar | `mvn clean` apagou `target` | Copie o `model.onnx` de novo (seção 4) |

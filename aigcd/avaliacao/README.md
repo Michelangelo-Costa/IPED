@@ -11,15 +11,18 @@ Duas avaliações complementares, ambas reproduzíveis com os arquivos desta pas
 
 | Conjunto | ROC-AUC | Detecção (Alto) | Falsos positivos (Alto) |
 |---|---|---|---|
-| GenImage, formato original | 0,990 | 92,9% | 2,6% |
-| GenImage, recomprimido em JPEG | 0,871 | 43,6% | 2,9% |
-| CIFAKE, 32×32 px | 0,585 | 29,0% | 18,0% |
+| GenImage, formato original | 0,997 | 97,3% | 1,9% |
+| GenImage, recomprimido em JPEG | 0,905 | 53,7% | 2,4% |
+| CIFAKE, 32×32 px | 0,586 | 31,0% | 18,0% |
 
-- **Software:** 3.219 imagens processadas sem falhas, cerca de 71 ms por imagem, painel e
+- **Software:** 3.219 imagens processadas sem falhas, cerca de 99 ms por imagem, painel e
   filtros consistentes (Alto + Médio + Baixo = total).
-- **Modelo:** excelente em imagens no formato original do gerador; perde metade da detecção
-  após recompressão JPEG; próximo do acaso em imagens muito pequenas; dificuldade com
-  geradores recentes.
+- **Modelo:** excelente em imagens no formato original do gerador; perde quase metade da
+  detecção após recompressão JPEG; próximo do acaso em imagens muito pequenas; tende a acusar
+  fotos reais de celular (amostra pequena).
+- **O teste também avaliou o plugin:** ele revelou dois defeitos, já corrigidos. Um nos filtros
+  por faixa e outro no preparo da imagem, que reduzia a detecção. O antes e depois está na
+  [documentação técnica](../docs/DOCUMENTACAO_TECNICA.md#22-correção-do-preparo-da-imagem).
 - **Uso pericial:** um resultado Alto é um bom indicador para priorizar a análise; um
   resultado Baixo não atesta autenticidade.
 

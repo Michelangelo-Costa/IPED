@@ -65,6 +65,6 @@ do ONNX de referência.
 | Entrada | `pixel_values`, float32 [lote, 3, 256, 256], já pré-processada |
 | Saída | `logits`, float32 [lote, 2]; índice 1 = gerada por IA |
 
-O pré-processamento (lado menor para 288 px bicúbico, recorte central 256 px, normalização
-ImageNet) é feito em Java pelo `AIGCDTask` e reproduz o `test_transforms` usado no treinamento
-do modelo.
+O pré-processamento (lado menor para 288 px, bilinear com suavização; recorte central de 256 px;
+normalização ImageNet) é feito em Java pelo `ImagePreprocessor` e reproduz o `test_transforms`
+do autor do modelo.

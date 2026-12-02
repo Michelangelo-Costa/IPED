@@ -131,31 +131,37 @@ Baixo < 0,40.
 
 ## Resultados obtidos no TCC
 
-Caso com 3.219 imagens, Intel Core i5-12400F, 12 threads de processamento:
+Caso com 3.219 imagens, Intel Core i5-12400F, 12 threads de processamento (dezembro de 2026, com
+o preparo da imagem corrigido):
 
 | Conjunto | ROC-AUC [IC 95%] | Detecção (Alto) | Falsos positivos (Alto) | Precisão |
 |---|---|---|---|---|
-| GenImage original | 0,990 [0,985; 0,994] | 92,9% | 2,6% | 97,3% |
-| GenImage em JPEG q85 | 0,871 [0,850; 0,892] | 43,6% | 2,9% | 93,8% |
-| CIFAKE (32×32) | 0,585 [0,504; 0,654] | 29,0% | 18,0% | 61,7% |
+| GenImage original | 0,997 [0,995; 0,999] | 97,3% | 1,9% | 98,1% |
+| GenImage em JPEG q85 | 0,905 [0,887; 0,920] | 53,7% | 2,4% | 95,7% |
+| CIFAKE (32×32) | 0,586 [0,507; 0,663] | 31,0% | 18,0% | 63,3% |
 
 Detecção por gerador (porcentagem de imagens de IA em Alto), antes e depois da recompressão:
 
 | ADM | BigGAN | VQDM | SD 1.5 | GLIDE | Wukong | Midjourney |
 |---|---|---|---|---|---|---|
-| 93 → 13 | 99 → 24 | 99 → 29 | 94 → 49 | 98 → 68 | 90 → 61 | 77 → 61 |
+| 91 → 12 | 99 → 33 | 98 → 20 | 98 → 68 | 98 → 73 | 99 → 83 | 98 → 87 |
 
-Desempenho: 71 ms por imagem em média (tempo acumulado do `AIGCDTask` dividido pelo número de
-imagens); o caso inteiro foi processado em 7 min 43 s, com reconhecimento facial e estimativa
-de idade também habilitados.
+Desempenho: 99 ms por imagem em média (tempo acumulado do `AIGCDTask` nas 12 threads, dividido
+pelo número de imagens); o caso inteiro foi processado em 7 min 24 s, com reconhecimento facial
+e estimativa de idade também habilitados.
+
+Uma primeira rodada, em novembro, usou a versão com defeito no preparo da imagem (ROC-AUC de
+0,990 no original e 0,871 em JPEG). A comparação está na
+[documentação técnica](../../docs/DOCUMENTACAO_TECNICA.md#22-correção-do-preparo-da-imagem).
 
 Principais conclusões:
 
 - Em imagens no formato original do gerador, o detector separa muito bem real e IA.
-- A recompressão JPEG reduz a detecção pela metade, sem alterar os falsos positivos: parte do
-  sinal usado pelo modelo está ligada ao formato e à compressão do arquivo.
+- A recompressão JPEG reduz a detecção quase pela metade, sem aumentar os falsos positivos:
+  parte do sinal usado pelo modelo está ligada ao formato e à compressão do arquivo. O efeito
+  varia com o gerador: ADM e VQDM quase somem, Wukong e Midjourney perdem pouco.
 - Em imagens de 32×32 px o desempenho fica próximo do acaso.
-- Em uma pequena amostra de imagens próprias, 2 de 8 fotos de geradores recentes (ChatGPT e
-  Gemini) foram detectadas, e 2 de 4 fotos reais de smartphone receberam Alto.
+- Em uma pequena amostra de imagens próprias, 7 de 8 fotos de geradores recentes (ChatGPT e
+  Gemini) foram detectadas, mas 3 de 4 fotos reais de smartphone também receberam Alto.
 - O modelo concentra os scores nos extremos e erra com confiança alta; **um resultado Baixo
   não prova que a imagem é real**.

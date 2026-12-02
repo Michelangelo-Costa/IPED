@@ -12,9 +12,11 @@ O AIGCD (*AI-Generated Content Detection*) adiciona ao IPED a detecção de imag
 Inteligência Artificial. Ele funciona em duas fases:
 
 1. **Processamento** (`iped.exe`): a tarefa `AIGCDTask` executa um modelo ConvNeXt V2 em cada
-   imagem do caso e grava o score `aigcd:score:image` (0 a 1) no índice Lucene.
+   imagem do caso e grava no índice Lucene o score `aigcd:score:image` (0 a 1) e a
+   identificação do detector que o produziu.
 2. **Análise** (`IPED-SearchApp`): o painel `AIGCDPanel` exibe o score da imagem selecionada e
-   a árvore de filtros da aba IA permite listar as imagens por faixa (Alto, Médio, Baixo).
+   uma análise descritiva (interpretação, limitações daquela imagem e detector usado), e a
+   árvore de filtros da aba IA permite listar as imagens por faixa (Alto, Médio, Baixo).
 
 Toda a inferência é local (offline), o que preserva a cadeia de custódia das evidências.
 
@@ -59,15 +61,43 @@ O ONNX é gerado pelo script [../modelo/export_onnx.py](../modelo/export_onnx.py
 é idêntico, byte a byte, ao arquivo publicado (detalhes em
 [../modelo/README.md](../modelo/README.md)).
 
-**Pré-processamento** (implementado em Java no `AIGCDTask`, idêntico ao `test_transforms` do
-treinamento):
+### 2.1 Preparo da imagem
 
-1. redimensionamento do lado menor para 288 px, interpolação bicúbica;
+Implementado em Java no `ImagePreprocessor`, equivalente ao `test_transforms` do autor do modelo
+(`Resize(288)`, `CenterCrop(256)` e `Normalize` do torchvision):
+
+1. redimensionamento do lado menor para 288 px, com filtro bilinear e suavização (*antialias*);
 2. recorte central de 256×256 px;
 3. normalização por canal com média (0,485; 0,456; 0,406) e desvio (0,229; 0,224; 0,225) do
    ImageNet.
 
-**Score:** softmax sobre os dois logits; o score é a probabilidade da classe 1:
+O filtro segue o algoritmo do Pillow em ponto fixo, e o `ImagePreprocessorTest` confere que o
+recorte é igual ao do Pillow, pixel a pixel, para imagens ampliadas, reduzidas, alongadas e em
+tons de cinza. Exceção: em JPEG com perfil de cor embutido, o leitor do Java converte as cores
+ao abrir o arquivo, e o recorte pode diferir um pouco. No caso de 3.219 imagens, isso mudou o
+score em mais de 0,001 em 10 delas e não mudou nenhuma de faixa.
+
+### 2.2 Correção do preparo da imagem
+
+Até novembro de 2026, a redução da imagem usava a interpolação bicúbica do Java2D, que não
+suaviza ao reduzir. O detector recebia uma textura diferente da que conhece, e o erro crescia
+com o tamanho da imagem. O defeito foi encontrado ao comparar o score de algumas imagens dentro
+e fora do IPED, com o mesmo modelo. Resultado no mesmo caso de 3.219 imagens:
+
+| Medida (faixa Alto) | Antes | Depois |
+|---|---|---|
+| GenImage original: detecção / falsos positivos | 92,9% / 2,6% | 97,3% / 1,9% |
+| GenImage em JPEG: detecção / falsos positivos | 43,6% / 2,9% | 53,7% / 2,4% |
+| Midjourney (1024 px), original: detecção | 77% | 98% |
+| Fotos do ChatGPT e do Gemini detectadas | 2 de 8 | 7 de 8 |
+| Fotos reais de celular em Alto (falso positivo) | 2 de 4 | 3 de 4 |
+
+Casos processados antes da correção precisam ser processados de novo para ter o score correto.
+Eles são reconhecidos pelo texto "não registrado" no campo Detector da análise descritiva.
+
+### 2.3 Score
+
+Softmax sobre os dois logits; o score é a probabilidade da classe 1:
 `score = exp(l1) / (exp(l0) + exp(l1))`.
 
 ---
@@ -82,7 +112,8 @@ treinamento):
 | Configuração | `EnableTaskProperty("enableAIGCDDetector")` lê a flag do `IPEDConfig.txt` |
 | Índice do caso | `item.setExtraAttribute("aigcd:score:image", score)`; o IPED indexa o float como `FloatPoint` (consultas por faixa) e `StoredField` (leitura pelo painel) |
 | Árvore de filtros da aba IA | grupo "AIGCD - Image Score" em `AIFiltersConfig.json`, com ícones e rótulos traduzidos |
-| Interface | `AIGCDPanel` adicionado à aba IA em `App.java`; `FileProcessor.java` repassa o documento selecionado ao painel |
+| Interface | `AIGCDPanel` e a análise descritiva adicionados à aba IA em `App.java`; `FileProcessor.java` repassa o documento selecionado ao painel |
+| Metadados | os campos `aigcd:*` são atributos extras do item e aparecem sozinhos em Metadados → Propriedades Avançadas, na busca e na exportação para CSV |
 
 ### 3.2 Empacotamento
 
@@ -120,10 +151,29 @@ Duas alterações em `SimpleNodeFilterSearch` (iped-engine) tornam isso possíve
 
 ### 3.4 Painel
 
-O `AIGCDPanel` classifica o score com os mesmos limites dos filtros (`HIGH_THRESHOLD = 0.70f`,
-`MEDIUM_THRESHOLD = 0.40f`), definidos uma única vez no `enum Level`, junto com as cores de
-cada nível. A porcentagem exibida é truncada, nunca arredondada, para não cruzar a fronteira
-de uma faixa: um score de 0,6951 aparece como 69%, Médio, e está no filtro Médio.
+A classe `AIGCDAnalysis` classifica o score com os mesmos limites dos filtros
+(`HIGH_THRESHOLD = 0.70f`, `MEDIUM_THRESHOLD = 0.40f`), definidos uma única vez. A porcentagem
+exibida é truncada, nunca arredondada, para não cruzar a fronteira de uma faixa: um score de
+0,6951 aparece como 69%, Médio, e está no filtro Médio. O `AIGCDPanel` cuida só da apresentação.
+
+### 3.5 Análise descritiva
+
+Abaixo da árvore de filtros, a análise descritiva complementa o score da imagem selecionada com:
+
+- **Resultado** e **interpretação** da faixa, inclusive o que ela não prova;
+- **Limitações para aquela imagem**, quando se aplicam;
+- **Próximo passo** sugerido ao perito;
+- **Detector** usado, versão do ONNX Runtime, área analisada e SHA-256 do modelo.
+
+| Limitação | Quando aparece | Origem |
+|---|---|---|
+| Muito pequena | lado menor abaixo de 128 px | 128 px é o menor tamanho com bom resultado no teste (BigGAN); em 32 px o acerto foi próximo do acaso |
+| Área parcial | menos de 50% da área no recorte central | imagens alongadas perdem as bordas |
+| JPEG | arquivo JPEG com score Médio ou Baixo | a recompressão derrubou a detecção no teste |
+| Câmera | arquivo com marca ou modelo de câmera e score Médio ou Alto | fotos reais de celular receberam Alto no teste |
+
+O texto sai de regras fixas, então a mesma imagem tem sempre a mesma descrição. Ele descreve o
+resultado e os limites do detector; não explica por que o modelo deu aquele score.
 
 ---
 
@@ -137,7 +187,11 @@ Em relação ao IPED oficial (`sepinf-inc/IPED`):
 |---|---|
 | `iped-aigcd-plugin/pom.xml` | Módulo Maven (dependência: ONNX Runtime 1.17.0) |
 | `iped-aigcd-plugin/src/main/java/iped/aigcd/AIGCDTask.java` | Tarefa de inferência |
-| `iped-app/src/main/java/iped/app/ui/AIGCDPanel.java` | Painel da aba IA |
+| `iped-aigcd-plugin/src/main/java/iped/aigcd/ImagePreprocessor.java` | Preparo da imagem para o modelo |
+| `iped-aigcd-plugin/src/test/java/iped/aigcd/ImagePreprocessorTest.java` | Testes do preparo da imagem |
+| `iped-app/src/main/java/iped/app/ui/AIGCDPanel.java` | Painel e análise descritiva da aba IA |
+| `iped-app/src/main/java/iped/app/ui/AIGCDAnalysis.java` | Leitura do índice, faixas e limitações |
+| `iped-app/src/test/java/iped/app/ui/AIGCDAnalysisTest.java` | Testes das faixas, das limitações e dos textos nos 6 idiomas |
 | `iped-app/src/main/resources/iped/app/ui/filter/AIGCDImage.*.png` | 4 ícones da árvore de filtros |
 
 ### Alterados
@@ -146,7 +200,7 @@ Em relação ao IPED oficial (`sepinf-inc/IPED`):
 |---|---|
 | `pom.xml` | Inclui o módulo `iped-aigcd-plugin` |
 | `iped-app/pom.xml` | Dependência do `iped-aigcd-plugin` |
-| `iped-app/src/main/java/iped/app/ui/App.java` | Adiciona o `AIGCDPanel` à aba IA |
+| `iped-app/src/main/java/iped/app/ui/App.java` | Adiciona o `AIGCDPanel` e a análise descritiva à aba IA |
 | `iped-app/src/main/java/iped/app/ui/FileProcessor.java` | Chama `aigcdPanel.loadDoc(doc)` ao selecionar um item |
 | `iped-engine/src/main/java/iped/engine/search/SimpleNodeFilterSearch.java` | Faixas com limite exclusivo e limites independentes do idioma |
 | `iped-app/resources/config/IPEDConfig.txt` | Flag `enableAIGCDDetector` |
@@ -176,7 +230,12 @@ normalmente, sem score.
 
 | Campo | Modalidade | Situação |
 |---|---|---|
-| `aigcd:score:image` | Imagem | Implementado |
+| `aigcd:score:image` | Imagem | Score, de 0 a 1 |
+| `aigcd:detector:image` | Imagem | Nome do modelo, informado só se o SHA-256 for o do modelo conhecido |
+| `aigcd:modelSha256:image` | Imagem | SHA-256 do arquivo do modelo usado |
+| `aigcd:runtime:image` | Imagem | Versão do ONNX Runtime |
+| `aigcd:analyzedArea:image` | Imagem | Fração da área vista pelo detector (0 a 1) |
+| `aigcd:scale:image` | Imagem | Ampliação (acima de 1) ou redução (abaixo de 1) antes da análise |
 | `aigcd:score:video`, `:audio`, `:text` | Vídeo, áudio, texto | Previstos para versões futuras |
 
 | Faixa | Regra |
@@ -208,11 +267,12 @@ Resultados de um caso com 3.219 imagens ([../avaliacao/](../avaliacao/)):
 |---|---|---|
 | Score gravado para todas as imagens | 3.219 de 3.219 imagens com score | Atendido |
 | Painel e filtros na aba IA | Observados na interface, em inglês e português | Atendido |
-| Faixas sem lacuna | Alto 1.096 + Médio 84 + Baixo 2.039 = 3.219 | Atendido |
+| Faixas sem lacuna | Alto 1.188 + Médio 52 + Baixo 1.979 = 3.219 | Atendido |
 | Operação offline | Inferência local, sem chamadas de rede | Atendido |
-| Desempenho (até 300 ms por imagem) | cerca de 71 ms por imagem | Atendido |
+| Desempenho (até 300 ms por imagem) | cerca de 99 ms por imagem | Atendido |
 | Robustez | nenhuma falha em JPEG/PNG, RGB/RGBA, de 32×32 a 3456×4608 px | Atendido |
-| Reprodutibilidade do modelo | SHA-256 documentado e ONNX regenerável byte a byte | Atendido |
+| Reprodutibilidade do modelo | ONNX regenerável byte a byte e SHA-256 gravado junto a cada score | Atendido |
+| Preparo da imagem igual ao do autor do modelo | recortes idênticos aos do Pillow nos testes automáticos | Atendido |
 
 ---
 
@@ -222,16 +282,19 @@ Resultados de um caso com 3.219 imagens ([../avaliacao/](../avaliacao/)):
   interface; por isso `App.java` e `FileProcessor.java` precisam ser alterados.
 - **Caminho do modelo** fixo no código; trocar de modelo exige substituir o arquivo.
 - **Formatos:** a leitura usa `ImageIO`, que não lê WEBP nem HEIC sem bibliotecas adicionais.
-- **Modelo:** forte queda de detecção após recompressão JPEG, desempenho próximo do acaso em
-  imagens de 32×32 px e dificuldade com geradores recentes (ver [../avaliacao/](../avaliacao/)).
+- **Modelo:** queda de detecção após recompressão JPEG, desempenho próximo do acaso em imagens
+  de 32×32 px e scores altos em fotos reais de celular (3 de 4, em uma amostra pequena; ver
+  [../avaliacao/](../avaliacao/)).
+- **Recorte central:** as bordas da imagem não são analisadas. Uma foto 4:3 tem 59% da área
+  vista pelo detector.
 - **Calibração:** o modelo concentra os scores nos extremos e erra com confiança alta; a faixa
   Médio é pouco usada.
 
 ## 10. Trabalhos futuros
 
 1. Arquivo de configuração próprio para o caminho do modelo e os limites das faixas.
-2. Gravar o SHA-256 do modelo junto ao score, para auditoria pericial.
-3. Avaliar ou ajustar modelos mais robustos a recompressão e a geradores recentes.
+2. Mapa de calor com as regiões que mais pesaram no score, como segunda saída do modelo ONNX.
+3. Avaliar ou ajustar modelos mais robustos a recompressão e a fotos de celular.
 4. Detecção em vídeo, áudio e texto.
 5. Propor ao IPED um mecanismo de extensão da interface por plugins.
 6. Contribuição ao repositório oficial (`sepinf-inc/IPED`) por pull request, contendo apenas o
