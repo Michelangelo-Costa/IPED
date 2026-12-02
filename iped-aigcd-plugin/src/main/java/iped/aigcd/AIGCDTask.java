@@ -16,8 +16,6 @@
  */
 package iped.aigcd;
 
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.InputStream;
@@ -56,10 +54,6 @@ public class AIGCDTask extends AbstractTask {
     public static final String SCORE_IMAGE_FIELD = "aigcd:score:image"; //$NON-NLS-1$
 
     private static final String MODEL_RELATIVE_PATH = "models/convnext-ai-detector/model.onnx"; //$NON-NLS-1$
-    private static final int RESIZE_SIZE = 288;
-    private static final int CROP_SIZE = 256;
-    private static final float[] MEAN = { 0.485f, 0.456f, 0.406f };
-    private static final float[] STD  = { 0.229f, 0.224f, 0.225f };
 
     private static final Logger logger = LoggerFactory.getLogger(AIGCDTask.class);
 
@@ -157,11 +151,9 @@ public class AIGCDTask extends AbstractTask {
         return mime.startsWith("image/"); //$NON-NLS-1$
     }
 
-    private float runInference(BufferedImage original) throws Exception {
-        BufferedImage preprocessed = resizeAndCrop(original, RESIZE_SIZE, CROP_SIZE);
-        float[] tensorData = toNormalizedTensor(preprocessed);
-
-        long[] shape = { 1, 3, CROP_SIZE, CROP_SIZE };
+    private float runInference(BufferedImage image) throws Exception {
+        float[] tensorData = ImagePreprocessor.toTensor(image);
+        long[] shape = { 1, 3, ImagePreprocessor.CROP_SIZE, ImagePreprocessor.CROP_SIZE };
         try (OnnxTensor tensor = OnnxTensor.createTensor(env, FloatBuffer.wrap(tensorData), shape);
                 OrtSession.Result result = session.run(
                         Collections.singletonMap(session.getInputNames().iterator().next(), tensor))) {
@@ -172,45 +164,5 @@ public class AIGCDTask extends AbstractTask {
             float expAI   = (float) Math.exp(logits[0][1]);
             return expAI / (expReal + expAI);
         }
-    }
-
-    private BufferedImage resizeAndCrop(BufferedImage src, int resizeTo, int cropSize) {
-        int w = src.getWidth();
-        int h = src.getHeight();
-        int newW, newH;
-        if (w < h) {
-            newW = resizeTo;
-            newH = (int) Math.round((double) h * resizeTo / w);
-        } else {
-            newH = resizeTo;
-            newW = (int) Math.round((double) w * resizeTo / h);
-        }
-        BufferedImage resized = new BufferedImage(newW, newH, BufferedImage.TYPE_INT_RGB);
-        Graphics2D g = resized.createGraphics();
-        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-        g.drawImage(src, 0, 0, newW, newH, null);
-        g.dispose();
-
-        int x0 = (newW - cropSize) / 2;
-        int y0 = (newH - cropSize) / 2;
-        return resized.getSubimage(x0, y0, cropSize, cropSize);
-    }
-
-    private float[] toNormalizedTensor(BufferedImage img) {
-        float[] tensor = new float[3 * CROP_SIZE * CROP_SIZE];
-        for (int y = 0; y < CROP_SIZE; y++) {
-            for (int x = 0; x < CROP_SIZE; x++) {
-                int rgb = img.getRGB(x, y);
-                float r = ((rgb >> 16) & 0xFF) / 255.0f;
-                float g = ((rgb >> 8)  & 0xFF) / 255.0f;
-                float b = ( rgb        & 0xFF) / 255.0f;
-
-                int idx = y * CROP_SIZE + x;
-                tensor[idx]                          = (r - MEAN[0]) / STD[0];
-                tensor[CROP_SIZE * CROP_SIZE + idx]  = (g - MEAN[1]) / STD[1];
-                tensor[2 * CROP_SIZE * CROP_SIZE + idx] = (b - MEAN[2]) / STD[2];
-            }
-        }
-        return tensor;
     }
 }
