@@ -38,8 +38,19 @@ flowchart LR
     IDX -- "consulta por faixa" --> FIL
 ```
 
-Fontes PlantUML dos diagramas de arquitetura, classes e casos de uso estão em
-[diagramas/](diagramas/).
+O diagrama de sequência mostra as chamadas nas duas fases:
+
+![Diagrama de sequência do AIGCD](diagramas/aigcd_sequence.png)
+
+| Diagrama | Imagem | Fonte PlantUML |
+|---|---|---|
+| Arquitetura | [PNG](diagramas/aigcd_architecture.png) | [puml](diagramas/aigcd_architecture.puml) |
+| Classes | [PNG](diagramas/aigcd_class_diagram.png) | [puml](diagramas/aigcd_class_diagram.puml) |
+| Casos de uso | [PNG](diagramas/aigcd_use_case.png) | [puml](diagramas/aigcd_use_case.puml) |
+| Sequência | [PNG](diagramas/aigcd_sequence.png) | [puml](diagramas/aigcd_sequence.puml) |
+
+Para gerar as imagens de novo, dentro de `diagramas/`:
+`java -jar plantuml.jar -charset UTF-8 -tpng -Sdpi=130 *.puml`.
 
 ---
 

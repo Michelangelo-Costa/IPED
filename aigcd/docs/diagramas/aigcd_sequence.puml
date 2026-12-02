@@ -1,0 +1,68 @@
+@startuml aigcd_sequence
+
+skinparam shadowing false
+skinparam defaultFontName "Helvetica"
+skinparam defaultFontSize 12
+skinparam sequenceMessageAlign center
+skinparam ParticipantPadding 8
+skinparam sequence {
+  ArrowColor #333333
+  LifeLineBorderColor #1E5AA0
+  LifeLineBackgroundColor #DCE8F5
+  ParticipantBackgroundColor #F8F9FB
+  ParticipantBorderColor #777777
+  GroupBorderColor #777777
+  DividerBackgroundColor #F0F0F0
+}
+hide footbox
+
+title <b>Plugin AIGCD: diagrama de sequência</b>
+
+autonumber
+
+actor Perito as P
+participant "IPED\n(Worker)" as W
+participant "AIGCDTask" as T #DCE8F5
+participant "ImagePreprocessor" as I #DCE8F5
+participant "ONNX Runtime" as O
+database "Índice\nLucene" as L
+participant "SearchApp\n(FileProcessor)" as S
+participant "AIGCDPanel" as N #DCE8F5
+participant "AIGCDAnalysis" as A #DCE8F5
+
+== Fase 1: processamento do caso ==
+
+P -> W : iped.exe -d evidências -o caso
+W -> T ++ : init()
+T -> O : carrega model.onnx
+T -> T : calcula o SHA-256 do modelo
+return tarefa pronta
+
+loop para cada item do caso
+  W -> T ++ : process(item)
+  opt é imagem e o modelo foi carregado
+    T -> I ++ : toTensor(imagem)
+    return recorte 256×256 normalizado
+    T -> O ++ : run(tensor)
+    return logits [real, IA]
+    T -> T : score = softmax(IA)
+    T -> T : item.setExtraAttribute(score, detector, ...)
+  end
+  return fim da tarefa
+  W -> L : IndexTask grava o item e os campos aigcd:*
+end
+
+== Fase 2: análise pelo perito ==
+
+P -> S ++ : seleciona uma evidência
+S -> L : lê o documento da evidência
+L --> S : doc
+S -> N ++ : loadDoc(doc)
+N -> A ++ : of(doc)
+A -> A : lê os campos aigcd:*
+return faixa, percentual e limitações
+N --> P : selo, barra e análise descritiva
+deactivate N
+deactivate S
+
+@enduml

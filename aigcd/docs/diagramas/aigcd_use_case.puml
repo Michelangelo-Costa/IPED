@@ -1,71 +1,51 @@
-@startuml AIGCD_Casos_de_Uso
+@startuml aigcd_use_case
+!pragma layout smetana
+left to right direction
 
 skinparam shadowing false
 skinparam defaultFontName "Helvetica"
-skinparam defaultFontSize 11
-skinparam actorStyle awesome
-
+skinparam defaultFontSize 12
 skinparam usecase {
   BackgroundColor #F8F9FB
-  BorderColor #1E5AA0
+  BorderColor #777777
   ArrowColor #333333
+  BackgroundColor<<AIGCD>> #DCE8F5
+  BorderColor<<AIGCD>> #1E5AA0
 }
-
 skinparam rectangle {
   BackgroundColor #FFFFFF
   BorderColor #1E5AA0
 }
+hide stereotype
 
-title <b>Plugin AIGCD — Diagrama de Casos de Uso</b>
+title <b>Plugin AIGCD: diagrama de casos de uso</b>
 
-left to right direction
+actor "Administrador" as admin
+actor "Perito" as perito
 
-actor "Perito\nDigital" as perito
-actor "Administrador\nIPED" as admin
-
-rectangle "IPED + Plugin AIGCD" {
-
-  usecase "Configurar plugin\n(enableAIGCDDetector)" as UC_config
-  usecase "Definir caminho\ndo modelo ONNX"        as UC_model
-  usecase "Processar caso\n(iped.exe -d ... -o ...)" as UC_proc
-  usecase "Calcular score\nAIGCD por imagem"       as UC_score
-  usecase "Indexar score\nno Lucene"               as UC_index
-  usecase "Abrir caso\nno SearchApp"               as UC_open
-  usecase "Selecionar evidencia\nna tabela"        as UC_select
-  usecase "Visualizar painel AIGCD\n(badge HIGH/MED/LOW)" as UC_view
-  usecase "Filtrar por nivel\nde suspeita"         as UC_filter
-  usecase "Aplicar bookmark\n/ marcar evidencia"   as UC_mark
-  usecase "Exportar relatorio\ndo caso"            as UC_export
+rectangle "IPED + AIGCD" {
+  usecase "Instalar e conferir\no modelo (SHA-256)" as UC_model
+  usecase "Habilitar o AIGCD\nno IPEDConfig.txt" as UC_config
+  usecase "Processar o caso" as UC_proc
+  usecase "Calcular o score\nde cada imagem" as UC_score <<AIGCD>>
+  usecase "Gravar score e\ndetector no índice" as UC_index <<AIGCD>>
+  usecase "Selecionar\numa evidência" as UC_select
+  usecase "Ver o painel e a\nanálise descritiva" as UC_view <<AIGCD>>
+  usecase "Filtrar por nível\nde suspeita" as UC_filter <<AIGCD>>
+  usecase "Marcar evidência\n(bookmark)" as UC_mark
+  usecase "Exportar\npropriedades (CSV)" as UC_export
 }
 
-admin   --> UC_config
-admin   --> UC_model
-perito  --> UC_proc
-perito  --> UC_open
-perito  --> UC_select
-perito  --> UC_view
-perito  --> UC_filter
-perito  --> UC_mark
-perito  --> UC_export
+admin --> UC_model
+admin --> UC_config
+perito --> UC_proc
+perito --> UC_select
+perito --> UC_filter
 
-UC_proc   ..> UC_score  : <<include>>
-UC_score  ..> UC_index  : <<include>>
-UC_select ..> UC_view   : <<include>>
-UC_view   <.. UC_filter : <<extend>>
-UC_filter <.. UC_mark   : <<extend>>
-UC_mark   <.. UC_export : <<extend>>
-UC_config ..> UC_proc   : <<include>>
-
-note bottom of UC_view
-  Painel integrado a aba AI
-  do SearchApp, ao lado de
-  Faces e Estimated Age
-end note
-
-note bottom of UC_filter
-  Filtros High/Medium/Low
-  na arvore de filtros
-  da aba AI
-end note
+UC_proc ..> UC_score : <<include>>
+UC_score ..> UC_index : <<include>>
+UC_select ..> UC_view : <<include>>
+UC_filter <.. UC_mark : <<extend>>
+UC_filter <.. UC_export : <<extend>>
 
 @enduml

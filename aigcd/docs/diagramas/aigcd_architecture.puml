@@ -1,4 +1,4 @@
-@startuml AIGCD_Arquitetura
+@startuml aigcd_architecture
 !pragma layout smetana
 
 skinparam shadowing false
@@ -28,7 +28,7 @@ skinparam package {
   FontStyle bold
 }
 
-title <b>Plugin AIGCD — Diagrama de Arquitetura</b>
+title <b>Plugin AIGCD: diagrama de arquitetura</b>
 
 actor "Perito\nDigital" as perito
 
@@ -43,11 +43,11 @@ package "Fase 1 — Processamento (iped.exe)" #FAFCFF {
 
 package "Fase 2 — Visualização (IPED-SearchApp)" #FAFCFF {
   [IPED-SearchApp]                                 as searchapp
-  component "AIGCDPanel\n(aba IA)"                 as panel
+  component "AIGCDPanel (aba IA)\npainel e análise descritiva" as panel
   component "Filtros Alto/Médio/Baixo\n(AIFiltersConfig.json)" as filter
 }
 
-database "Caso processado\n(índice Lucene)\naigcd:score:image" as lucene
+database "Caso processado\n(índice Lucene)\naigcd:*" as lucene
 
 ' === Fluxo Fase 1 ===
 perito  -->  engine     : "iped.exe -d ... -o caso"
@@ -56,7 +56,7 @@ tinst   -->  engine     : registra a tarefa
 engine  -->  task       : Class.forName
 task    -->  ort        : inferência
 task    -->  model      : carrega o ONNX
-task    -->  lucene     : grava o score
+task    -->  lucene     : grava score e detector
 
 ' === Fluxo Fase 2 ===
 perito    -->  searchapp : "IPED-SearchApp.exe"
